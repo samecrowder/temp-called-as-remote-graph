@@ -10,6 +10,8 @@ from typing import Any, Dict, TypedDict
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph
+import langsmith as ls
+from contextlib import contextmanager
 
 
 class Configuration(TypedDict):
@@ -33,43 +35,37 @@ class State:
     result: int = 0
 
 
-async def node_1(state: State, config: RunnableConfig) -> Dict[str, Any]:
-    """First node: adds 1 to the result."""
-    return {"result": state.result + 1}
-
-
-async def node_2(state: State, config: RunnableConfig) -> Dict[str, Any]:
+async def called_as_remote_graph_2(state: State, config: RunnableConfig) -> Dict[str, Any]:
     """Second node: adds 2 to the result."""
     return {"result": state.result + 2}
 
 
-async def node_3(state: State, config: RunnableConfig) -> Dict[str, Any]:
+async def called_as_remote_graph_3(state: State, config: RunnableConfig) -> Dict[str, Any]:
     """Third node: adds 3 to the result."""
     return {"result": state.result + 3}
 
 
-async def node_4(state: State, config: RunnableConfig) -> Dict[str, Any]:
+async def called_as_remote_graph_4(state: State, config: RunnableConfig) -> Dict[str, Any]:
     """Fourth node: adds 4 to the result."""
     return {"result": state.result + 4}
 
 
-async def node_5(state: State, config: RunnableConfig) -> Dict[str, Any]:
-    """Fifth node: adds 5 to the result."""
-    return {"result": state.result + 5}
-
-
 # Define the graph
-graph = (
+compiled_graph = (
     StateGraph(State, config_schema=Configuration)
-    .add_node("node_1", node_1)
-    .add_node("node_2", node_2)
-    .add_node("node_3", node_3)
-    .add_node("node_4", node_4)
-    .add_node("node_5", node_5)
-    .add_edge("__start__", "node_1")
-    .add_edge("node_1", "node_2")
-    .add_edge("node_2", "node_3")
-    .add_edge("node_3", "node_4")
-    .add_edge("node_4", "node_5")
+    .add_node("called_as_remote_graph_2", called_as_remote_graph_2)
+    .add_node("called_as_remote_graph_3", called_as_remote_graph_3)
+    .add_node("called_as_remote_graph_4", called_as_remote_graph_4)
+    .add_edge("__start__", "called_as_remote_graph_2")
+    .add_edge("called_as_remote_graph_2", "called_as_remote_graph_3")
+    .add_edge("called_as_remote_graph_3", "called_as_remote_graph_4")
     .compile(name="Five Node Linear Graph")
 )
+print("COMPILED GRAPH", compiled_graph)
+
+@contextmanager
+def graph(config):
+    print("CONFIG", config)
+    conf = config["configurable"]
+    with ls.tracing_context(parent=conf.get("langsmith-trace"), project=conf.get("langsmith-project")):
+        yield compiled_graph
